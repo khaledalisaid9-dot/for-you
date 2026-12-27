@@ -699,23 +699,23 @@ function whenRunning(cb){
   var c = ensureCtx();
   if (!c){ cb(null); return; }
   if (c.state === 'running'){ cb(c); return; }
-  var done = false;
-  function fin(){ if (done) return; done = true; cb(c); }
-  try {
-    var pr = c.resume();
-    if (pr && pr.then) pr.then(fin).catch(fin);
-  } catch(e){}
-  setTimeout(fin, 350);
+  var waited = 0, done = false;
+  function fin(){ if (done) return; done = true; clearInterval(iv); cb(actx || c); }
+  try { c.resume(); } catch(e){}
+  var iv = setInterval(function(){
+    waited += 120;
+    if (!actx){ fin(); return; }
+    if (actx.state === 'running'){ fin(); return; }
+    try { actx.resume(); } catch(e){}
+    if (waited >= 2400) fin();
+  }, 120);
 }
 
 function startBuffer(){
   if (!abuf) return false;
   var c = ensureCtx();
   if (!c) return false;
-  if (c.state !== 'running'){
-    try { c.resume(); } catch(e){}
-    if (c.state !== 'running') return false;
-  }
+  if (c.state !== 'running'){ try { c.resume(); } catch(e){} }
   try {
     srcNode = c.createBufferSource();
     srcNode.buffer = abuf;
