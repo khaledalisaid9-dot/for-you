@@ -695,6 +695,19 @@ function paintSound(){
 
 function onCtxState(){ paintSound(); }
 
+function whenRunning(cb){
+  var c = ensureCtx();
+  if (!c){ cb(null); return; }
+  if (c.state === 'running'){ cb(c); return; }
+  var done = false;
+  function fin(){ if (done) return; done = true; cb(c); }
+  try {
+    var pr = c.resume();
+    if (pr && pr.then) pr.then(fin).catch(fin);
+  } catch(e){}
+  setTimeout(fin, 350);
+}
+
 function startBuffer(){
   if (!abuf) return false;
   var c = ensureCtx();
@@ -762,11 +775,13 @@ function fallbackPlay(){
 
 function tryPlay(){
   if (!soundOn) return;
-  var c = ensureCtx();
-  if (!c){ fallbackPlay(); return; }
+  if (!AC){ fallbackPlay(); return; }
   decodeInto(function(ok){
-    if (ok && startBuffer()) return;
-    fallbackPlay();
+    if (!ok){ fallbackPlay(); return; }
+    whenRunning(function(c){
+      if (!c){ fallbackPlay(); return; }
+      if (!startBuffer()) fallbackPlay();
+    });
   });
 }
 
@@ -778,8 +793,8 @@ function toggleSound(){
   } else {
     soundOn = true;
     if (fallback){ var pr = track.play(); if (pr && pr.catch) pr.catch(function(){}); }
-    else if (abuf) startBuffer();
-    else decodeInto(function(ok){ if (ok) startBuffer(); });
+    else if (abuf) whenRunning(function(c){ if (c) startBuffer(); });
+    else decodeInto(function(ok){ if (ok) whenRunning(function(c){ if (c) startBuffer(); }); });
   }
 }
 
