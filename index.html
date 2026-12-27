@@ -736,8 +736,24 @@ function startBuffer(){
     everStarted = true;
     paintSound();
     hint.classList.remove('show');
+    verifyPlaying();
     return true;
   } catch(e){ return false; }
+}
+
+function verifyPlaying(){
+  if (!playing || !actx) return;
+  var t0 = actx.currentTime;
+  setTimeout(function(){
+    if (!playing || !actx || fallback) return;
+    if (actx.state === 'running' && (actx.currentTime - t0) > 0.15) return;
+    stopping = true;
+    try { srcNode.stop(); } catch(e){}
+    srcNode = null;
+    playing = false;
+    offset = 0;
+    fallbackPlay();
+  }, 1600);
 }
 
 function pauseBuffer(){
