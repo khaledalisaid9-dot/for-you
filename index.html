@@ -615,7 +615,7 @@ var track = document.getElementById('track');
 var soundOn = true, everStarted = false, fallback = false;
 var AC = window.AudioContext || window.webkitAudioContext;
 var actx = null, abuf = null, srcNode = null, gainNode = null;
-var startedAt = 0, offset = 0, playing = false, stopping = false;
+var startedAt = 0, offset = 0, playing = false, stopping = false, userPaused = false;
 var bytesCache = null, decoding = false, decodeWait = [], blobUrl = null;
 
 function getBytes(){
@@ -733,6 +733,7 @@ function startBuffer(){
     srcNode.start(0, offset);
     startedAt = c.currentTime;
     playing = true;
+    userPaused = false;
     everStarted = true;
     paintSound();
     hint.classList.remove('show');
@@ -742,11 +743,12 @@ function startBuffer(){
 }
 
 function verifyPlaying(){
-  if (!playing || !actx) return;
-  var t0 = actx.currentTime;
+  if (fallback) return;
+  var t0 = actx ? actx.currentTime : 0;
   setTimeout(function(){
-    if (!playing || !actx || fallback) return;
-    if (actx.state === 'running' && (actx.currentTime - t0) > 0.15) return;
+    if (fallback || userPaused) return;
+    var ok = playing && actx && actx.state === 'running' && (actx.currentTime - t0) > 0.15;
+    if (ok) return;
     stopping = true;
     try { srcNode.stop(); } catch(e){}
     srcNode = null;
@@ -757,6 +759,7 @@ function verifyPlaying(){
 }
 
 function pauseBuffer(){
+  userPaused = true;
   if (!playing || !actx) return;
   offset += actx.currentTime - startedAt;
   if (offset < 0) offset = 0;
