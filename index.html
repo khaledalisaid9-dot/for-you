@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#120720">
+<link rel="icon" href="data:,">
 <title>إلى هاجر</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -634,7 +635,23 @@ function ensureCtx(){
   if (!AC) return null;
   if (!actx){ try { actx = new AC(); } catch(e){ return null; } }
   if (actx.state !== 'running'){ try { actx.resume(); } catch(e){} }
+  actx.onstatechange = function(){ paintSound(); };
   return actx;
+}
+
+function preloadDecode(){
+  if (abuf) return;
+  var bytes = getBytes();
+  if (!bytes) return;
+  var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OC) return;
+  try {
+    var off = new OC(1, 44100, 44100);
+    var copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    var settled = false;
+    off.decodeAudioData(copy, function(b){ if (settled) return; settled = true; if (b) abuf = b; },
+                        function(){ settled = true; });
+  } catch(e){}
 }
 
 function decodeInto(cb){
@@ -664,7 +681,7 @@ function decodeInto(cb){
 
 function isPlaying(){
   if (fallback) return !!track && !track.paused && !track.ended;
-  return playing;
+  return playing && !!actx && actx.state === 'running';
 }
 
 function paintSound(){
@@ -676,10 +693,16 @@ function paintSound(){
   soundBtn.classList.add('show');
 }
 
+function onCtxState(){ paintSound(); }
+
 function startBuffer(){
   if (!abuf) return false;
   var c = ensureCtx();
   if (!c) return false;
+  if (c.state !== 'running'){
+    try { c.resume(); } catch(e){}
+    if (c.state !== 'running') return false;
+  }
   try {
     srcNode = c.createBufferSource();
     srcNode.buffer = abuf;
@@ -843,7 +866,7 @@ setTimeout(function(){
 
 /* ---------- go ---------- */
 paintSound();
-setTimeout(function(){ ensureCtx(); decodeInto(function(){}); }, 600);
+setTimeout(preloadDecode, 400);
 makeSprite();
 resize();
 requestAnimationFrame(frame);
