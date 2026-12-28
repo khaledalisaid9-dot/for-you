@@ -613,7 +613,7 @@ function frame(now){
 
 /* ---------- audio ---------- */
 var track = document.getElementById('track');
-var soundOn = true, everStarted = false, fallback = false;
+var soundOn = true, everStarted = false, fallback = false, firstTapHandled = false;
 var AC = window.AudioContext || window.webkitAudioContext;
 var actx = null, abuf = null, srcNode = null, gainNode = null;
 var startedAt = 0, offset = 0, playing = false, stopping = false, userPaused = false;
@@ -750,13 +750,19 @@ function verifyPlaying(){
     if (fallback || userPaused) return;
     var ok = playing && actx && actx.state === 'running' && (actx.currentTime - t0) > 0.15;
     if (ok) return;
-    stopping = true;
-    try { srcNode.stop(); } catch(e){}
-    srcNode = null;
-    playing = false;
-    offset = 0;
-    fallbackPlay();
-  }, 1600);
+    if (actx && actx.state !== 'running'){ try { actx.resume(); } catch(e){} }
+    setTimeout(function(){
+      if (fallback || userPaused) return;
+      var ok2 = playing && actx && actx.state === 'running' && (actx.currentTime - t0) > 0.15;
+      if (ok2) return;
+      stopping = true;
+      try { srcNode.stop(); } catch(e){}
+      srcNode = null;
+      playing = false;
+      offset = 0;
+      fallbackPlay();
+    }, 900);
+  }, 1400);
 }
 
 function pauseBuffer(){
@@ -793,9 +799,38 @@ function fallbackPlay(){
   return true;
 }
 
-function tryPlay(){
-  if (!soundOn) return;
+function mediaTry(){
+  if (!blobUrl){
+    try {
+      var bytes = getBytes();
+      if (!bytes) return false;
+      var blob = new Blob([bytes], {type: 'audio/mpeg'});
+      blobUrl = (window.URL || window.webkitURL).createObjectURL(blob);
+      track.src = blobUrl;
+      track.load();
+    } catch(e){ return false; }
+  }
+  try { track.muted = false; track.volume = 1; } catch(e){}
+  var pr = null;
+  try { pr = track.play(); } catch(e){ return false; }
+  if (pr && pr.then){
+    pr.then(function(){
+      fallback = true; everStarted = true; paintSound();
+      hint.classList.remove('show');
+    }).catch(function(){
+      if (fallback) return;
+      audioTry();
+    });
+  } else {
+    fallback = true; everStarted = true; paintSound();
+    hint.classList.remove('show');
+  }
+  return true;
+}
+
+function audioTry(){
   if (!AC){ fallbackPlay(); return; }
+  primeAudio();
   decodeInto(function(ok){
     if (!ok){ fallbackPlay(); return; }
     whenRunning(function(c){
@@ -803,6 +838,12 @@ function tryPlay(){
       if (!startBuffer()) fallbackPlay();
     });
   });
+}
+
+function tryPlay(){
+  if (!soundOn) return;
+  if (mediaTry()) return;
+  audioTry();
 }
 
 function toggleSound(){
@@ -822,8 +863,25 @@ track.addEventListener('play', paintSound);
 track.addEventListener('pause', paintSound);
 track.addEventListener('ended', paintSound);
 
+function primeAudio(){
+  var c = ensureCtx();
+  if (!c) return;
+  if (c.state !== 'running'){ try { c.resume(); } catch(e){} }
+  if (!c.__primed){
+    try {
+      var b = c.createBuffer(1, 1, 22050);
+      var s = c.createBufferSource();
+      s.buffer = b;
+      s.connect(c.destination);
+      s.start(0);
+      c.__primed = 1;
+    } catch(e){}
+  }
+}
+
 function unlockAudio(){
-  if (actx && actx.state !== 'running'){ try { actx.resume(); } catch(e){} }
+  primeAudio();
+  if (!firstTapHandled){ firstTapHandled = true; }
   if (!everStarted && soundOn) tryPlay();
 }
 ['pointerdown','touchstart','touchend','click','keydown'].forEach(function(ev){
